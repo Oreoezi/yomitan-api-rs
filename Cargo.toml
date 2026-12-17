@@ -1,0 +1,20 @@
+[package]
+name = "yomitan-api"
+version = "0.1.0"
+edition = "2024"
+description = "Typed async client for the Yomitan Browser API"
+authors = ["Oreoezi"]
+license = "MIT"
+repository = "https://github.com/Oreoezi/yomitan-api-rs"
+keywords = ["yomitan", "japanese", "dictionary", "anki"]
+categories = ["api-bindings", "web-programming::http-client"]
+
+[dependencies]
+base64 = "0.23"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
