@@ -28,3 +28,6 @@ mod types;
 
 pub use client::{Client, Error, Result};
 pub use types::*;
+
+/// The error type of [`DictionaryMedia::bytes`].
+pub use base64::DecodeError;

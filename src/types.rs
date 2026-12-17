@@ -104,6 +104,8 @@ pub struct DictionaryProfileOptions {
 pub struct TermEntries {
     pub index: u32,
     pub dictionary_entries: Vec<TermDictionaryEntry>,
+    /// Length of the searched text that Yomitan scanned past.
+    pub original_text_length: u64,
 }
 
 /// A term entry from one dictionary.
@@ -213,7 +215,8 @@ pub struct TermFrequency {
     pub dictionary_index: i64,
     pub dictionary_alias: String,
     pub has_reading: bool,
-    pub frequency_mode: String,
+    /// `None` for dictionaries that do not declare a frequency mode.
+    pub frequency_mode: Option<String>,
     pub frequency: Option<f64>,
     pub display_value: Option<String>,
     pub display_value_parsed: bool,
@@ -253,10 +256,14 @@ pub enum Pronunciation {
         nasal_positions: Vec<i32>,
         #[serde(default)]
         devoice_positions: Vec<i32>,
+        #[serde(default)]
+        tags: Vec<Tag>,
     },
     PhoneticTranscription {
         #[serde(default)]
         ipa: String,
+        #[serde(default)]
+        tags: Vec<Tag>,
     },
     /// A pronunciation type this crate does not model yet.
     #[serde(other)]
@@ -276,16 +283,10 @@ pub struct KanjiEntry {
     pub onyomi: Vec<String>,
     pub kunyomi: Vec<String>,
     pub tags: Vec<Tag>,
-    pub stats: KanjiStats,
+    /// Stats grouped by type; keys include `index`, `class`, `misc` and `code`.
+    pub stats: HashMap<String, Vec<KanjiStat>>,
     pub definitions: Vec<String>,
     pub frequencies: Vec<KanjiFrequency>,
-}
-
-/// Kanji statistics, grouped by data type (`index` for now).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct KanjiStats {
-    pub index: Vec<KanjiStat>,
 }
 
 /// A single kanji statistic, e.g. a school grade or newspaper ranking.
@@ -306,11 +307,16 @@ pub struct KanjiStat {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct KanjiFrequency {
+    pub index: u64,
     pub dictionary: String,
     pub dictionary_index: i64,
     pub dictionary_alias: String,
-    pub value: Option<f64>,
+    pub character: String,
+    pub frequency: f64,
     pub display_value: Option<String>,
+    pub display_value_parsed: bool,
+    /// `None` for dictionaries that do not declare a frequency mode.
+    pub frequency_mode: Option<String>,
 }
 
 /// `POST /tokenize` result for a single input text.
@@ -327,10 +333,14 @@ pub struct TokenizedText {
 
 /// A parsed text segment.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 pub struct TokenSegment {
     pub text: String,
     pub reading: String,
+    /// Only set by the `mecab` parser.
+    pub lemma: Option<String>,
+    /// Only set by the `mecab` parser.
+    pub lemma_reading: Option<String>,
     /// Present on the first segment of a parsed entry when dictionaries match.
     pub headwords: Vec<Vec<TokenHeadword>>,
 }

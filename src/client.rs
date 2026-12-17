@@ -1,5 +1,6 @@
 //! The HTTP client for the Yomitan API.
 
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -7,6 +8,7 @@ use crate::types::*;
 
 /// An error returned by [`Client`].
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     /// The base URL is not a valid `http`/`https` URL.
     #[error("invalid Yomitan API base URL: {0}")]
@@ -33,6 +35,7 @@ pub enum Error {
     },
 }
 
+/// The result type of this crate.
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// An async client for a locally running Yomitan Browser API.
@@ -59,7 +62,10 @@ impl Client {
     /// Creates a client for a base URL such as `http://127.0.0.1:19633`.
     ///
     /// The API is served over plain local HTTP by default, so this crate does
-    /// not enable any TLS backend.
+    /// not enable a TLS backend; `https` URL support requires supplying a
+    /// TLS-enabled [`reqwest::Client`] via [`Client::with_http_client`]. The
+    /// default client also has no timeout, so a hung native host hangs the
+    /// caller; configure timeouts on a custom client if that matters.
     pub fn new(base_url: impl AsRef<str>) -> Result<Self> {
         let base_url = base_url.as_ref().trim().trim_end_matches('/').to_string();
         let url =
@@ -73,7 +79,7 @@ impl Client {
         })
     }
 
-    /// Replaces the underlying HTTP client, e.g. to set timeouts.
+    /// Replaces the underlying HTTP client, e.g. to set a TLS backend or timeouts.
     pub fn with_http_client(mut self, http: reqwest::Client) -> Self {
         self.http = http;
         self
@@ -85,15 +91,30 @@ impl Client {
     }
 
     /// Sends a request to any endpoint, for responses this crate does not model.
+    ///
+    /// The endpoint is given without a leading slash, e.g. `"termEntries"`;
+    /// response bodies are buffered in full before decoding.
     pub async fn post<T: DeserializeOwned>(
         &self,
         endpoint: &str,
         body: Option<&Value>,
     ) -> Result<T> {
-        let mut request = self.http.post(format!("{}/{endpoint}", self.base_url));
+        let mut request = self.http.post(self.url(endpoint));
         if let Some(body) = body {
             request = request.json(body);
         }
+        self.send(endpoint, request).await
+    }
+
+    fn url(&self, endpoint: &str) -> String {
+        format!("{}/{}", self.base_url, endpoint.trim_start_matches('/'))
+    }
+
+    async fn send<T: DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        request: reqwest::RequestBuilder,
+    ) -> Result<T> {
         let response = request.send().await.map_err(|source| Error::Request {
             endpoint: endpoint.to_string(),
             source,
@@ -115,8 +136,13 @@ impl Client {
         })
     }
 
-    async fn request<T: DeserializeOwned>(&self, endpoint: &str, body: &Value) -> Result<T> {
-        self.post(endpoint, Some(body)).await
+    async fn request<T: DeserializeOwned, B: Serialize + ?Sized>(
+        &self,
+        endpoint: &str,
+        body: &B,
+    ) -> Result<T> {
+        self.send(endpoint, self.http.post(self.url(endpoint)).json(body))
+            .await
     }
 
     /// `POST /serverVersion`: the version of the native messaging host.

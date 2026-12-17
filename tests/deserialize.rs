@@ -22,7 +22,8 @@ fn dictionary_info() {
             "importSuccess": true,
             "author": "Stephen Kraus",
             "frequencyMode": "rank-based",
-            "options": { "alias": "Jitendex", "enabled": true, "definitionsCollapsible": "not-collapsible" }
+            "options": { "alias": "Jitendex", "enabled": true, "definitionsCollapsible": "not-collapsible" },
+            "unknownFutureField": { "ignored": true }
         },
         {
             "title": "Unlisted Dictionary",
@@ -42,6 +43,7 @@ fn dictionary_info() {
 fn term_entries() {
     let entries: TermEntries = serde_json::from_value(json!({
         "index": 0,
+        "originalTextLength": 3,
         "dictionaryEntries": [{
             "type": "term",
             "isPrimary": true,
@@ -94,7 +96,7 @@ fn term_entries() {
                 "dictionaryIndex": 2,
                 "dictionaryAlias": "JPDBv2",
                 "hasReading": true,
-                "frequencyMode": "rank-based",
+                "frequencyMode": null,
                 "frequency": 455,
                 "displayValue": "455㋕",
                 "displayValueParsed": false
@@ -106,19 +108,22 @@ fn term_entries() {
                 "dictionaryIndex": 15,
                 "dictionaryAlias": "アクセント辞典",
                 "pronunciations": [
-                    { "type": "pitch-accent", "positions": 2, "nasalPositions": [1], "devoicePositions": [] },
+                    { "type": "pitch-accent", "positions": 2, "nasalPositions": [1], "devoicePositions": [], "tags": [{ "name": "katakana" }] },
                     { "type": "pitch-accent", "positions": "LHHL" },
-                    { "type": "phonetic-transcription", "ipa": "ka̠ɾɯ̟ᵝ" }
+                    { "type": "phonetic-transcription", "ipa": "ka̠ɾɯ̟ᵝ" },
+                    { "type": "future-pronunciation-type", "whatever": true }
                 ]
             }]
         }]
     }))
     .unwrap();
 
+    assert_eq!(entries.original_text_length, 3);
     let entry = &entries.dictionary_entries[0];
     assert_eq!(entry.headwords[0].term, "分かる");
     assert_eq!(entry.definitions[0].entries.len(), 1);
     assert_eq!(entry.frequencies[0].frequency, Some(455.0));
+    assert!(entry.frequencies[0].frequency_mode.is_none());
     assert_eq!(
         entry.inflection_rule_chain_candidates[0].inflection_rules[0].name,
         "v5r"
@@ -128,15 +133,18 @@ fn term_entries() {
             Pronunciation::PitchAccent {
                 positions: PitchPosition::Downstep(2),
                 nasal_positions,
+                tags,
                 ..
             },
             Pronunciation::PitchAccent {
                 positions: PitchPosition::Pattern(pattern),
                 ..
             },
-            Pronunciation::PhoneticTranscription { ipa },
+            Pronunciation::PhoneticTranscription { ipa, .. },
+            Pronunciation::Other,
         ] => {
             assert_eq!(nasal_positions, &[1]);
+            assert_eq!(tags[0].name, "katakana");
             assert_eq!(pattern, "LHHL");
             assert_eq!(ipa, "ka̠ɾɯ̟ᵝ");
         }
@@ -159,27 +167,46 @@ fn kanji_entries() {
             "index": [
                 { "name": "gakken", "category": "index", "content": "A New Dictionary of Kanji Usage", "order": 0, "score": 0, "dictionary": "KANJIDIC", "value": "35" },
                 { "name": "busy_people", "category": "index", "content": "Japanese For Busy People", "order": 0, "score": 0, "dictionary": "KANJIDIC", "value": 2.2 }
-            ]
+            ],
+            "class": [
+                { "name": "grade", "category": "class", "content": "Jōyō Kanji", "order": 0, "score": 0, "dictionary": "KANJIDIC", "value": 2 }
+            ],
+            "misc": [],
+            "code": []
         },
         "definitions": ["part", "minute of time"],
-        "frequencies": []
+        "frequencies": [{
+            "index": 0,
+            "dictionary": "KANJIDIC",
+            "dictionaryIndex": 1,
+            "dictionaryAlias": "KANJIDIC",
+            "character": "分",
+            "frequency": 85,
+            "displayValue": null,
+            "displayValueParsed": false,
+            "frequencyMode": null
+        }]
     }]))
     .unwrap();
 
-    assert_eq!(entries[0].stats.index[0].value, "35");
-    assert_eq!(entries[0].stats.index[1].value, "2.2");
-    assert_eq!(entries[0].definitions.len(), 2);
+    let entry = &entries[0];
+    assert_eq!(entry.stats["index"][0].value, "35");
+    assert_eq!(entry.stats["index"][1].value, "2.2");
+    assert_eq!(entry.stats["class"][0].value, "2");
+    assert_eq!(entry.frequencies[0].frequency, 85.0);
+    assert!(entry.frequencies[0].frequency_mode.is_none());
+    assert_eq!(entry.definitions.len(), 2);
 }
 
 #[test]
 fn tokenize() {
     let results: Vec<TokenizedText> = serde_json::from_value(json!([{
         "id": "scan",
-        "source": "scanning-parser",
+        "source": "mecab",
         "dictionary": null,
         "index": 0,
         "content": [
-            [{ "text": "大き", "reading": "おお" }],
+            [{ "text": "大き", "reading": "おお", "lemma": "大きい", "lemmaReading": "おおきい" }],
             [{
                 "text": "い",
                 "reading": "い",
@@ -195,8 +222,11 @@ fn tokenize() {
     }]))
     .unwrap();
 
-    assert!(results[0].content[0][0].headwords.is_empty());
-    assert_eq!(results[0].content[0][0].text, "大き");
+    let first = &results[0].content[0][0];
+    assert!(first.headwords.is_empty());
+    assert_eq!(first.text, "大き");
+    assert_eq!(first.lemma.as_deref(), Some("大きい"));
+    assert_eq!(first.lemma_reading.as_deref(), Some("おおきい"));
     assert_eq!(results[0].content[1][0].headwords[0][0].term, "大きい");
 }
 
@@ -244,9 +274,33 @@ fn anki_fields_and_media() {
 }
 
 #[test]
+fn anki_fields_request_serialization() {
+    let request = AnkiFieldsRequest {
+        text: "わかる".to_string(),
+        kind: "term".to_string(),
+        markers: vec!["expression".to_string(), "glossary".to_string()],
+        max_entries: 2,
+        include_media: true,
+    };
+    assert_eq!(
+        serde_json::to_value(&request).unwrap(),
+        json!({
+            "text": "わかる",
+            "type": "term",
+            "markers": ["expression", "glossary"],
+            "maxEntries": 2,
+            "includeMedia": true
+        })
+    );
+}
+
+#[test]
 fn client_validates_base_url() {
     assert!(Client::new("http://127.0.0.1:19633").is_ok());
-    assert!(Client::new("http://127.0.0.1:19633/").is_ok());
+    assert_eq!(
+        Client::new("http://127.0.0.1:19633/").unwrap().base_url(),
+        "http://127.0.0.1:19633"
+    );
     assert!(Client::new("ftp://127.0.0.1").is_err());
     assert!(Client::new("127.0.0.1:19633").is_err());
 }

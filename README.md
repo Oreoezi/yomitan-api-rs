@@ -10,7 +10,7 @@ reuse a user's installed Yomitan dictionaries, frequencies, pitch accents and An
 
 ```toml
 [dependencies]
-yomitan-api = { git = "https://github.com/Oreoezi/yomitan-api-rs" }
+yomitan-api = "0.1" # or: { git = "https://github.com/Oreoezi/yomitan-api-rs" } until published
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -53,7 +53,8 @@ See [`examples/lookup.rs`](examples/lookup.rs) for a runnable version.
 | `anki_fields` | `/ankiFields` | rendered Anki handlebars, including media |
 | `dictionary_media` / `media` | `/dictionaryMedia` | base64 dictionary media files |
 
-Anything else can be reached with `Client::post::<T>(endpoint, body)`.
+Anything else can be reached with `Client::post::<T>(endpoint, body)` where the endpoint is given
+without a leading slash, e.g. `client.post::<Vec<KanjiEntry>>("kanjiEntries", Some(&json!({ "character": "分" })))`.
 
 ## Stability
 
@@ -63,9 +64,11 @@ tolerant attitude: missing fields fall back to defaults, unknown fields are igno
 documented nullable values are `Option`s, and structured content (the `entries` of a term
 definition) is passed through as [`serde_json::Value`](https://docs.rs/serde_json/latest/serde_json/enum.Value.html).
 
-The API is plain local HTTP; this crate does not enable a TLS backend. It also performs no
-policy checks on the base URL — applications that need to enforce a loopback-only API should
-validate the URL themselves.
+The API is plain local HTTP; this crate does not enable a TLS backend (`https` base URLs need
+a TLS-enabled `reqwest::Client` via `Client::with_http_client`). The default client has no
+timeout — configure one on a custom client if a hung host would hang your app. Response bodies
+are buffered in full before decoding. No policy checks are performed on the base URL;
+applications that need to enforce a loopback-only API should validate the URL themselves.
 
 ## License
 
