@@ -67,8 +67,18 @@ definition) is passed through as [`serde_json::Value`](https://docs.rs/serde_jso
 The API is plain local HTTP; this crate does not enable a TLS backend (`https` base URLs need
 a TLS-enabled `reqwest::Client` via `Client::with_http_client`). The default client has no
 timeout — configure one on a custom client if a hung host would hang your app. Response bodies
-are buffered in full before decoding. No policy checks are performed on the base URL;
+are buffered in full before decoding, so peak memory is roughly the wire body plus the parsed
+value, both released when the call returns. No policy checks are performed on the base URL;
 applications that need to enforce a loopback-only API should validate the URL themselves.
+
+Two things are worth knowing for large dictionaries:
+
+- Structured content is kept as `serde_json::Value`, which is memory-hungry. A multi-thousand
+  entry `/termEntries` response with rich glossaries can expand to many hundred MB of live
+  memory (roughly 10–20× its wire size), so avoid holding several at once.
+- Tolerance covers missing and unknown fields; a field with an unexpected type fails the whole
+  response with `Error::Decode`. If you need to salvage partial results, parse the raw shape
+  yourself with `Client::post::<serde_json::Value>`.
 
 ## License
 

@@ -20,8 +20,9 @@
 //! Yomitan makes no guarantees about these response shapes; they mirror its
 //! internal types. The models here are deliberately tolerant: missing fields
 //! fall back to defaults, unknown fields are ignored, and structured content is
-//! passed through as [`serde_json::Value`]. [`Client::post`] can be used for
-//! endpoints or fields this crate does not model.
+//! passed through as [`serde_json::Value`]. A field with an unexpected type
+//! fails the response with [`Error::Decode`]; [`Client::post`] can be used for
+//! endpoints, fields or partial results this crate does not model.
 
 mod client;
 mod types;
