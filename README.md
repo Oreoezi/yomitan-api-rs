@@ -10,7 +10,7 @@ reuse a user's installed Yomitan dictionaries, frequencies, pitch accents and An
 
 ```toml
 [dependencies]
-yomitan-api = "0.2"
+yomitan-api = "0.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -54,15 +54,15 @@ See [`examples/lookup.rs`](examples/lookup.rs) for a runnable version.
 | `dictionary_media` / `media` | `/dictionaryMedia` | base64 dictionary media files |
 
 Anything else can be reached with `Client::post::<T>(endpoint, body)` where the endpoint is given
-without a leading slash, e.g. `client.post::<Lenient<KanjiEntry>>("kanjiEntries", Some(&json!({ "character": "分" })))`.
+without a leading slash, e.g. `client.post::<Lenient<KanjiEntry>>("kanjiEntries", &json!({ "character": "分" }))`.
 
 ## Behavior
 
 Yomitan makes no guarantees about its response shapes, so the models are tolerant:
 
-- Missing fields fall back to defaults and unknown fields are ignored.
+- Most missing fields fall back to defaults and unknown fields are ignored.
 - In term, kanji and dictionary lists, an entry that can't be read is skipped rather than
-  failing the response. `Lenient::skipped` says why.
+  failing the response. `Lenient::skipped` says which and why.
 - A definition's glossary stays the JSON text Yomitan sent, so large responses stay cheap.
   Pass it on with `as_str()`, or read it with `parse()`:
 
@@ -71,8 +71,8 @@ let content: Vec<serde_json::Value> = definition.entries.parse()?;
 ```
 
 By default, requests time out after 60 seconds, bypass proxies and don't follow redirects.
-`Client::with_http_client` replaces the HTTP client, which is also how to add TLS for `https`
-URLs. `Client::with_max_response_bytes` limits the response size, which is unlimited by default.
+`Client::with_http_client` replaces the HTTP client along with those defaults, which is also
+how to add TLS for `https` URLs. `Client::with_max_response_bytes` limits the response size, which is unlimited by default.
 The base URL is not restricted to loopback; check it yourself if it comes from untrusted input.
 
 ## License

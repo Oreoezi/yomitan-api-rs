@@ -8,7 +8,7 @@ use serde::de::{DeserializeOwned, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::value::RawValue;
 
-/// A definition's glossary, kept as the JSON array text Yomitan sent.
+/// A definition's glossary, kept as the JSON text Yomitan sent (an array).
 ///
 /// Glossaries are most of a `/termEntries` response and are usually handed to a
 /// renderer as is, so they are not parsed up front. This costs one allocation
@@ -51,11 +51,12 @@ impl fmt::Debug for Glossary {
 
 /// A list whose malformed items were skipped instead of failing the response.
 ///
-/// Dereferences to a slice of the items that could be read.
+/// Dereferences to a slice of the items that could be read. Only items with
+/// unexpected contents are skipped; a response that isn't valid JSON still fails.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lenient<T> {
     pub items: Vec<T>,
-    /// Why each skipped item could not be read.
+    /// Why each skipped item could not be read, starting with its index in the list.
     pub skipped: Vec<String>,
 }
 
@@ -113,11 +114,13 @@ impl<'de, T: DeserializeOwned> Deserialize<'de> for Lenient<T> {
 
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
                 let mut list = Lenient::default();
+                let mut index = 0;
                 while let Some(item) = seq.next_element::<Box<RawValue>>()? {
                     match serde_json::from_str(item.get()) {
                         Ok(item) => list.items.push(item),
-                        Err(error) => list.skipped.push(error.to_string()),
+                        Err(error) => list.skipped.push(format!("item {index}: {error}")),
                     }
+                    index += 1;
                 }
                 Ok(list)
             }

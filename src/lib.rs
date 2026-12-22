@@ -18,7 +18,7 @@
 //! # Stability
 //!
 //! Yomitan makes no guarantees about these response shapes; they mirror its
-//! internal types. The models here are deliberately tolerant: missing fields
+//! internal types. The models here are deliberately tolerant: most missing fields
 //! fall back to defaults, unknown fields are ignored, and a malformed entry is
 //! skipped and reported in [`Lenient::skipped`] without failing the others.
 //! Glossaries stay JSON text until [`Glossary::parse`] is called.
@@ -34,3 +34,5 @@ pub use types::*;
 
 /// The error type of [`DictionaryMedia::bytes`].
 pub use base64::DecodeError;
+/// For [`Client::with_http_client`].
+pub use reqwest;

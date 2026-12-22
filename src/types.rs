@@ -2,8 +2,8 @@
 //!
 //! Yomitan documents its API with JSON samples, not a schema, and the response
 //! shapes mirror Yomitan's internal TypeScript types. These structs follow
-//! those shapes with a tolerant attitude: missing fields fall back to defaults,
-//! unknown fields are ignored, and documented nullable values are `Option`s.
+//! those shapes with a tolerant attitude: missing fields generally fall back to
+//! defaults, unknown fields are ignored, and nullable values are `Option`s.
 
 use std::collections::HashMap;
 
@@ -27,13 +27,15 @@ mod de {
 }
 
 /// `POST /serverVersion`: the version of the Yomitan native messaging host.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ServerVersion {
     pub version: u32,
 }
 
 /// `POST /yomitanVersion`: the version of the Yomitan browser extension.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct YomitanVersion {
     pub version: String,
 }
@@ -41,6 +43,7 @@ pub struct YomitanVersion {
 /// A dictionary installed in Yomitan, plus the active profile's options for it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct DictionaryInfo {
     pub title: String,
     pub revision: String,
@@ -49,7 +52,8 @@ pub struct DictionaryInfo {
     pub import_date: Option<i64>,
     pub prefix_wildcards_supported: bool,
     pub counts: DictionaryCounts,
-    /// The dictionary's CSS, scoped by Yomitan to `[data-dictionary="<title>"]`.
+    /// The dictionary's CSS, unscoped. Yomitan applies it only within the
+    /// dictionary's own entries.
     pub styles: String,
     pub import_success: Option<bool>,
     pub author: Option<String>,
@@ -69,6 +73,7 @@ pub struct DictionaryInfo {
 /// Entry counts per dictionary data type.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct DictionaryCounts {
     pub terms: DictionaryCount,
     pub term_meta: DictionaryCount,
@@ -78,17 +83,21 @@ pub struct DictionaryCounts {
     pub media: DictionaryCount,
 }
 
-/// A single entry count. `freq` is only present on term/kanji metadata.
+/// A single entry count. Only metadata counts are broken down by type.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct DictionaryCount {
     pub total: u64,
     pub freq: u64,
+    pub pitch: u64,
+    pub ipa: u64,
 }
 
 /// The active profile's options for a dictionary.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct DictionaryProfileOptions {
     /// The name Yomitan shows for the dictionary, used as `dictionaryAlias` in lookups.
     pub alias: String,
@@ -100,6 +109,7 @@ pub struct DictionaryProfileOptions {
 /// `POST /termEntries` response for a single term.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TermEntries {
     pub index: u32,
     pub dictionary_entries: Lenient<TermDictionaryEntry>,
@@ -110,6 +120,7 @@ pub struct TermEntries {
 /// A term entry from one dictionary.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TermDictionaryEntry {
     #[serde(rename = "type")]
     pub kind: String,
@@ -118,7 +129,7 @@ pub struct TermDictionaryEntry {
     pub text_processor_rule_chain_candidates: Vec<Vec<String>>,
     pub inflection_rule_chain_candidates: Vec<InflectionRuleChainCandidate>,
     pub score: f64,
-    pub frequency_order: i64,
+    pub frequency_order: f64,
     pub dictionary_index: i64,
     pub dictionary_alias: String,
     pub source_term_exact_match_count: u64,
@@ -133,6 +144,7 @@ pub struct TermDictionaryEntry {
 /// A deinflection trace: the rules that turned the matched text into this entry.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct InflectionRuleChainCandidate {
     pub source: String,
     pub inflection_rules: Vec<InflectionRule>,
@@ -141,6 +153,7 @@ pub struct InflectionRuleChainCandidate {
 /// A single deinflection rule.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct InflectionRule {
     pub name: String,
     pub description: String,
@@ -149,6 +162,7 @@ pub struct InflectionRule {
 /// One headword (spelling/reading pair) of a term entry.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TermHeadword {
     pub index: u32,
     pub headword_index: Option<u32>,
@@ -162,6 +176,7 @@ pub struct TermHeadword {
 /// How the searched text matched a headword.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TermSource {
     pub original_text: String,
     pub transformed_text: String,
@@ -174,10 +189,11 @@ pub struct TermSource {
 /// A dictionary tag, e.g. `v5` or `priority form`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Tag {
     pub name: String,
     pub category: String,
-    pub order: i64,
+    pub order: f64,
     pub score: f64,
     pub content: Vec<String>,
     pub dictionaries: Vec<String>,
@@ -187,6 +203,7 @@ pub struct Tag {
 /// One definition of a term entry.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TermDefinition {
     pub index: u64,
     /// Indices into the entry's `headwords` this definition applies to.
@@ -196,7 +213,7 @@ pub struct TermDefinition {
     pub dictionary_alias: String,
     pub id: u64,
     pub score: f64,
-    pub frequency_order: i64,
+    pub frequency_order: f64,
     pub sequences: Vec<i64>,
     pub is_primary: bool,
     pub tags: Vec<Tag>,
@@ -207,6 +224,7 @@ pub struct TermDefinition {
 /// A frequency value with its dictionary metadata.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TermFrequency {
     pub index: u64,
     pub headword_index: u64,
@@ -224,6 +242,7 @@ pub struct TermFrequency {
 /// The pitch accents and IPA transcriptions of a term entry from one dictionary.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TermPronunciationGroup {
     pub index: u64,
     pub headword_index: u64,
@@ -248,7 +267,9 @@ pub enum PitchPosition {
     rename_all = "kebab-case",
     rename_all_fields = "camelCase"
 )]
+#[non_exhaustive]
 pub enum Pronunciation {
+    #[non_exhaustive]
     PitchAccent {
         positions: PitchPosition,
         #[serde(default)]
@@ -258,13 +279,14 @@ pub enum Pronunciation {
         #[serde(default)]
         tags: Vec<Tag>,
     },
+    #[non_exhaustive]
     PhoneticTranscription {
         #[serde(default)]
         ipa: String,
         #[serde(default)]
         tags: Vec<Tag>,
     },
-    /// A pronunciation type this crate does not model yet.
+    /// A pronunciation type this crate does not model yet. Its data is not kept.
     #[serde(other)]
     Other,
 }
@@ -272,6 +294,7 @@ pub enum Pronunciation {
 /// A kanji entry from one dictionary.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct KanjiEntry {
     #[serde(rename = "type")]
     pub kind: String,
@@ -291,11 +314,12 @@ pub struct KanjiEntry {
 /// A single kanji statistic, e.g. a school grade or newspaper ranking.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct KanjiStat {
     pub name: String,
     pub category: String,
     pub content: String,
-    pub order: i64,
+    pub order: f64,
     pub score: f64,
     pub dictionary: String,
     #[serde(deserialize_with = "de::string_or_number")]
@@ -305,6 +329,7 @@ pub struct KanjiStat {
 /// A kanji frequency value with its dictionary metadata.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct KanjiFrequency {
     pub index: u64,
     pub dictionary: String,
@@ -321,6 +346,7 @@ pub struct KanjiFrequency {
 /// `POST /tokenize` result for a single input text.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TokenizedText {
     pub id: String,
     pub source: String,
@@ -333,6 +359,7 @@ pub struct TokenizedText {
 /// A parsed text segment.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TokenSegment {
     pub text: String,
     pub reading: String,
@@ -347,6 +374,7 @@ pub struct TokenSegment {
 /// A filtered headword summary attached to a token segment.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TokenHeadword {
     pub term: String,
     pub reading: String,
@@ -358,6 +386,7 @@ pub struct TokenHeadword {
 /// `POST /displayOptions`: the popup display settings of the active profile.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct DisplayOptions {
     pub general: GeneralDisplayOptions,
     pub scanning: ScanningDisplayOptions,
@@ -366,6 +395,7 @@ pub struct DisplayOptions {
 /// General display settings.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct GeneralDisplayOptions {
     pub language: String,
     pub result_output_mode: String,
@@ -396,6 +426,7 @@ pub struct GeneralDisplayOptions {
 /// Scanning display settings.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct ScanningDisplayOptions {
     pub enable_search_tags: bool,
 }
@@ -403,6 +434,7 @@ pub struct ScanningDisplayOptions {
 /// One configured Anki card format.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AnkiCardFormat {
     pub name: String,
     pub icon: Option<String>,
@@ -416,9 +448,19 @@ pub struct AnkiCardFormat {
 /// An Anki field with its field template.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AnkiField {
     pub value: String,
     pub overwrite_mode: String,
+}
+
+/// Which kind of dictionary entry to look up.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EntryType {
+    #[default]
+    Term,
+    Kanji,
 }
 
 /// Request body of `POST /ankiFields`.
@@ -426,11 +468,11 @@ pub struct AnkiField {
 #[serde(default, rename_all = "camelCase")]
 pub struct AnkiFieldsRequest {
     pub text: String,
-    /// `term` or `kanji`.
     #[serde(rename = "type")]
-    pub kind: String,
+    pub kind: EntryType,
     /// Marker names without braces, e.g. `["expression", "glossary"]`.
     pub markers: Vec<String>,
+    /// How many entries to render. 0 renders all of them.
     pub max_entries: u32,
     pub include_media: bool,
 }
@@ -438,6 +480,7 @@ pub struct AnkiFieldsRequest {
 /// Response of `POST /ankiFields`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AnkiFields {
     /// Rendered fields per entry from all dictionaries.
     pub fields: Vec<HashMap<String, String>>,
@@ -456,6 +499,7 @@ pub struct MediaTarget {
 /// A dictionary media file returned by `POST /dictionaryMedia` or `/ankiFields`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct DictionaryMedia {
     pub content: String,
     pub dictionary: String,
@@ -479,6 +523,7 @@ impl DictionaryMedia {
 /// An audio file returned by `POST /ankiFields`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AudioMedia {
     pub term: String,
     pub reading: String,

@@ -159,7 +159,7 @@ fn term_entries() {
 #[test]
 fn skips_malformed_entries() {
     let response = r#"{ "dictionaryEntries": [
-        { "score": 1, "definitions": [{ "entries": ["a",  {"tag": "br"}] }] },
+        { "score": 1, "frequencyOrder": -12.5, "definitions": [{ "entries": ["a",  {"tag": "br"}] }] },
         { "score": "not a number" },
         null,
         { "score": 3, "definitions": [{}] }
@@ -173,7 +173,7 @@ fn skips_malformed_entries() {
         [1.0, 3.0]
     );
     assert_eq!(entries.skipped.len(), 2);
-    assert!(entries.skipped[0].contains("not a number"));
+    assert!(entries.skipped[0].starts_with("item 1: "));
     // The glossary text is passed through byte for byte.
     assert_eq!(
         entries[0].definitions[0].entries.as_str(),
@@ -307,7 +307,7 @@ fn anki_fields_and_media() {
 fn anki_fields_request_serialization() {
     let request = AnkiFieldsRequest {
         text: "わかる".to_string(),
-        kind: "term".to_string(),
+        kind: EntryType::Term,
         markers: vec!["expression".to_string(), "glossary".to_string()],
         max_entries: 2,
         include_media: true,
@@ -333,4 +333,5 @@ fn client_validates_base_url() {
     );
     assert!(Client::new("ftp://127.0.0.1").is_err());
     assert!(Client::new("127.0.0.1:19633").is_err());
+    assert!(Client::new("http://127.0.0.1:19633/?a=b").is_err());
 }
