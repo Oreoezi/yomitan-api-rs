@@ -67,7 +67,7 @@ definition) is passed through as [`serde_json::Value`](https://docs.rs/serde_jso
 The API is plain local HTTP; this crate does not enable a TLS backend (`https` base URLs need
 a TLS-enabled `reqwest::Client` via `Client::with_http_client`). The default client has no
 timeout — configure one on a custom client if a hung host would hang your app. Response bodies
-are buffered in full before decoding, so peak memory is roughly the wire body plus the parsed
+are buffered in full before decoding (cap them with `Client::with_max_response_bytes`), so peak memory is roughly the wire body plus the parsed
 value, both released when the call returns. No policy checks are performed on the base URL;
 applications that need to enforce a loopback-only API should validate the URL themselves.
 

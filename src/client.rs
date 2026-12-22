@@ -26,6 +26,9 @@ pub enum Error {
         endpoint: String,
         status: reqwest::StatusCode,
     },
+    /// The response body exceeded [`Client::with_max_response_bytes`].
+    #[error("`{endpoint}` response is too large")]
+    TooLarge { endpoint: String },
     /// The response body was not valid JSON for this endpoint.
     #[error("could not decode `{endpoint}` response")]
     Decode {
@@ -56,6 +59,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct Client {
     base_url: String,
     http: reqwest::Client,
+    max_response_bytes: usize,
 }
 
 impl Client {
@@ -76,12 +80,19 @@ impl Client {
         Ok(Self {
             base_url,
             http: reqwest::Client::new(),
+            max_response_bytes: usize::MAX,
         })
     }
 
     /// Replaces the underlying HTTP client, e.g. to set a TLS backend or timeouts.
     pub fn with_http_client(mut self, http: reqwest::Client) -> Self {
         self.http = http;
+        self
+    }
+
+    /// Rejects response bodies larger than `limit` bytes. Unlimited by default.
+    pub fn with_max_response_bytes(mut self, limit: usize) -> Self {
+        self.max_response_bytes = limit;
         self
     }
 
@@ -115,7 +126,7 @@ impl Client {
         endpoint: &str,
         request: reqwest::RequestBuilder,
     ) -> Result<T> {
-        let response = request.send().await.map_err(|source| Error::Request {
+        let mut response = request.send().await.map_err(|source| Error::Request {
             endpoint: endpoint.to_string(),
             source,
         })?;
@@ -126,10 +137,18 @@ impl Client {
                 status,
             });
         }
-        let bytes = response.bytes().await.map_err(|source| Error::Request {
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|source| Error::Request {
             endpoint: endpoint.to_string(),
             source,
-        })?;
+        })? {
+            if chunk.len() > self.max_response_bytes - bytes.len() {
+                return Err(Error::TooLarge {
+                    endpoint: endpoint.to_string(),
+                });
+            }
+            bytes.extend_from_slice(&chunk);
+        }
         serde_json::from_slice(&bytes).map_err(|source| Error::Decode {
             endpoint: endpoint.to_string(),
             source,
