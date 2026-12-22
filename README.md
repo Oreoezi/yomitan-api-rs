@@ -10,7 +10,7 @@ reuse a user's installed Yomitan dictionaries, frequencies, pitch accents and An
 
 ```toml
 [dependencies]
-yomitan-api = "0.1" # or: { git = "https://github.com/Oreoezi/yomitan-api-rs" } until published
+yomitan-api = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
