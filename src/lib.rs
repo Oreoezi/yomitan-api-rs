@@ -19,15 +19,17 @@
 //!
 //! Yomitan makes no guarantees about these response shapes; they mirror its
 //! internal types. The models here are deliberately tolerant: missing fields
-//! fall back to defaults, unknown fields are ignored, and structured content is
-//! passed through as [`serde_json::Value`]. A field with an unexpected type
-//! fails the response with [`Error::Decode`]; [`Client::post`] can be used for
-//! endpoints, fields or partial results this crate does not model.
+//! fall back to defaults, unknown fields are ignored, and a malformed entry is
+//! skipped and reported in [`Lenient::skipped`] without failing the others.
+//! Glossaries stay JSON text until [`Glossary::parse`] is called.
+//! [`Client::post`] reaches endpoints and fields this crate does not model.
 
 mod client;
+mod json;
 mod types;
 
 pub use client::{Client, Error, Result};
+pub use json::{Glossary, Lenient};
 pub use types::*;
 
 /// The error type of [`DictionaryMedia::bytes`].

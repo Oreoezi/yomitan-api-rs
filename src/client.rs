@@ -1,10 +1,17 @@
 //! The HTTP client for the Yomitan API.
 
+use std::collections::BTreeMap;
+use std::time::Duration;
+
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::json::Lenient;
 use crate::types::*;
+
+// Long enough for `ankiFields`, which can download audio for every entry.
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// An error returned by [`Client`].
 #[derive(Debug, thiserror::Error)]
@@ -65,11 +72,9 @@ pub struct Client {
 impl Client {
     /// Creates a client for a base URL such as `http://127.0.0.1:19633`.
     ///
-    /// The API is served over plain local HTTP by default, so this crate does
-    /// not enable a TLS backend; `https` URL support requires supplying a
-    /// TLS-enabled [`reqwest::Client`] via [`Client::with_http_client`]. The
-    /// default client also has no timeout, so a hung native host hangs the
-    /// caller; configure timeouts on a custom client if that matters.
+    /// Requests time out after 60 seconds, bypass proxies and do not follow
+    /// redirects. Use [`Client::with_http_client`] to change that, or to supply
+    /// a TLS-enabled client for `https` URLs.
     pub fn new(base_url: impl AsRef<str>) -> Result<Self> {
         let base_url = base_url.as_ref().trim().trim_end_matches('/').to_string();
         let url =
@@ -79,7 +84,12 @@ impl Client {
         }
         Ok(Self {
             base_url,
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .timeout(DEFAULT_TIMEOUT)
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .expect("a client without TLS always builds"),
             max_response_bytes: usize::MAX,
         })
     }
@@ -137,7 +147,15 @@ impl Client {
                 status,
             });
         }
+        let length = response.content_length().unwrap_or(0);
+        if length > self.max_response_bytes as u64 {
+            return Err(Error::TooLarge {
+                endpoint: endpoint.to_string(),
+            });
+        }
         let mut bytes = Vec::new();
+        // Only an optimization, so a bogus length must not abort the process.
+        let _ = bytes.try_reserve_exact(length as usize);
         while let Some(chunk) = response.chunk().await.map_err(|source| Error::Request {
             endpoint: endpoint.to_string(),
             source,
@@ -175,7 +193,7 @@ impl Client {
     }
 
     /// `POST /dictionaryInfo`: installed dictionaries and profile options.
-    pub async fn dictionary_info(&self) -> Result<Vec<DictionaryInfo>> {
+    pub async fn dictionary_info(&self) -> Result<Lenient<DictionaryInfo>> {
         self.post("dictionaryInfo", None).await
     }
 
@@ -190,7 +208,7 @@ impl Client {
     }
 
     /// `POST /kanjiEntries`: kanji dictionary entries for a character.
-    pub async fn kanji_entries(&self, character: &str) -> Result<Vec<KanjiEntry>> {
+    pub async fn kanji_entries(&self, character: &str) -> Result<Lenient<KanjiEntry>> {
         self.request("kanjiEntries", &json!({ "character": character }))
             .await
     }
@@ -211,12 +229,12 @@ impl Client {
 
     /// `POST /ankiFields`: rendered Anki handlebars, including media.
     pub async fn anki_fields(&self, request: &AnkiFieldsRequest) -> Result<AnkiFields> {
-        self.request("ankiFields", &json!(request)).await
+        self.request("ankiFields", request).await
     }
 
     /// `POST /dictionaryMedia`: media files from dictionaries.
     pub async fn dictionary_media(&self, targets: &[MediaTarget]) -> Result<Vec<DictionaryMedia>> {
-        self.request("dictionaryMedia", &json!({ "targets": targets }))
+        self.request("dictionaryMedia", &BTreeMap::from([("targets", targets)]))
             .await
     }
 

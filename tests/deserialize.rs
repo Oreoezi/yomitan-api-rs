@@ -121,7 +121,11 @@ fn term_entries() {
     assert_eq!(entries.original_text_length, 3);
     let entry = &entries.dictionary_entries[0];
     assert_eq!(entry.headwords[0].term, "分かる");
-    assert_eq!(entry.definitions[0].entries.len(), 1);
+    let glossary = &entry.definitions[0].entries;
+    assert_eq!(
+        glossary.parse::<serde_json::Value>().unwrap(),
+        json!([{ "type": "structured-content", "content": "to understand" }])
+    );
     assert_eq!(entry.frequencies[0].frequency, Some(455.0));
     assert!(entry.frequencies[0].frequency_mode.is_none());
     assert_eq!(
@@ -150,6 +154,32 @@ fn term_entries() {
         }
         pronunciations => panic!("unexpected pronunciations: {pronunciations:?}"),
     }
+}
+
+#[test]
+fn skips_malformed_entries() {
+    let response = r#"{ "dictionaryEntries": [
+        { "score": 1, "definitions": [{ "entries": ["a",  {"tag": "br"}] }] },
+        { "score": "not a number" },
+        null,
+        { "score": 3, "definitions": [{}] }
+    ] }"#;
+    let entries = serde_json::from_str::<TermEntries>(response)
+        .unwrap()
+        .dictionary_entries;
+
+    assert_eq!(
+        entries.iter().map(|e| e.score).collect::<Vec<_>>(),
+        [1.0, 3.0]
+    );
+    assert_eq!(entries.skipped.len(), 2);
+    assert!(entries.skipped[0].contains("not a number"));
+    // The glossary text is passed through byte for byte.
+    assert_eq!(
+        entries[0].definitions[0].entries.as_str(),
+        r#"["a",  {"tag": "br"}]"#
+    );
+    assert_eq!(entries[1].definitions[0].entries.as_str(), "[]");
 }
 
 #[test]

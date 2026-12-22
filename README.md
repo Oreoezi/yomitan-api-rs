@@ -10,7 +10,7 @@ reuse a user's installed Yomitan dictionaries, frequencies, pitch accents and An
 
 ```toml
 [dependencies]
-yomitan-api = "0.1"
+yomitan-api = "0.2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -54,31 +54,26 @@ See [`examples/lookup.rs`](examples/lookup.rs) for a runnable version.
 | `dictionary_media` / `media` | `/dictionaryMedia` | base64 dictionary media files |
 
 Anything else can be reached with `Client::post::<T>(endpoint, body)` where the endpoint is given
-without a leading slash, e.g. `client.post::<Vec<KanjiEntry>>("kanjiEntries", Some(&json!({ "character": "分" })))`.
+without a leading slash, e.g. `client.post::<Lenient<KanjiEntry>>("kanjiEntries", Some(&json!({ "character": "分" })))`.
 
-## Stability
+## Behavior
 
-Yomitan documents its API with JSON samples and makes no guarantees about the response
-shapes, which mirror its internal TypeScript types. The models follow those shapes with a
-tolerant attitude: missing fields fall back to defaults, unknown fields are ignored,
-documented nullable values are `Option`s, and structured content (the `entries` of a term
-definition) is passed through as [`serde_json::Value`](https://docs.rs/serde_json/latest/serde_json/enum.Value.html).
+Yomitan makes no guarantees about its response shapes, so the models are tolerant:
 
-The API is plain local HTTP; this crate does not enable a TLS backend (`https` base URLs need
-a TLS-enabled `reqwest::Client` via `Client::with_http_client`). The default client has no
-timeout — configure one on a custom client if a hung host would hang your app. Response bodies
-are buffered in full before decoding (cap them with `Client::with_max_response_bytes`), so peak memory is roughly the wire body plus the parsed
-value, both released when the call returns. No policy checks are performed on the base URL;
-applications that need to enforce a loopback-only API should validate the URL themselves.
+- Missing fields fall back to defaults and unknown fields are ignored.
+- In term, kanji and dictionary lists, an entry that can't be read is skipped rather than
+  failing the response. `Lenient::skipped` says why.
+- A definition's glossary stays the JSON text Yomitan sent, so large responses stay cheap.
+  Pass it on with `as_str()`, or read it with `parse()`:
 
-Two things are worth knowing for large dictionaries:
+```rust
+let content: Vec<serde_json::Value> = definition.entries.parse()?;
+```
 
-- Structured content is kept as `serde_json::Value`, which is memory-hungry. A multi-thousand
-  entry `/termEntries` response with rich glossaries can expand to many hundred MB of live
-  memory (roughly 10–20× its wire size), so avoid holding several at once.
-- Tolerance covers missing and unknown fields; a field with an unexpected type fails the whole
-  response with `Error::Decode`. If you need to salvage partial results, parse the raw shape
-  yourself with `Client::post::<serde_json::Value>`.
+By default, requests time out after 60 seconds, bypass proxies and don't follow redirects.
+`Client::with_http_client` replaces the HTTP client, which is also how to add TLS for `https`
+URLs. `Client::with_max_response_bytes` limits the response size, which is unlimited by default.
+The base URL is not restricted to loopback; check it yourself if it comes from untrusted input.
 
 ## License
 

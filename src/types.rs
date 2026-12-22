@@ -4,13 +4,12 @@
 //! shapes mirror Yomitan's internal TypeScript types. These structs follow
 //! those shapes with a tolerant attitude: missing fields fall back to defaults,
 //! unknown fields are ignored, and documented nullable values are `Option`s.
-//! Structured content (the `entries` of a term definition) is passed through
-//! as [`serde_json::Value`].
 
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+
+use crate::json::{Glossary, Lenient};
 
 mod de {
     use serde::{Deserialize, Deserializer};
@@ -103,7 +102,7 @@ pub struct DictionaryProfileOptions {
 #[serde(default, rename_all = "camelCase")]
 pub struct TermEntries {
     pub index: u32,
-    pub dictionary_entries: Vec<TermDictionaryEntry>,
+    pub dictionary_entries: Lenient<TermDictionaryEntry>,
     /// Length of the searched text that Yomitan scanned past.
     pub original_text_length: u64,
 }
@@ -115,8 +114,8 @@ pub struct TermDictionaryEntry {
     #[serde(rename = "type")]
     pub kind: String,
     pub is_primary: bool,
-    /// Opaque; the deinflection rule chains Yomitan's text processors produced.
-    pub text_processor_rule_chain_candidates: Value,
+    /// The text processors (e.g. kana conversion) that could have led to this entry.
+    pub text_processor_rule_chain_candidates: Vec<Vec<String>>,
     pub inflection_rule_chain_candidates: Vec<InflectionRuleChainCandidate>,
     pub score: f64,
     pub frequency_order: i64,
@@ -201,8 +200,8 @@ pub struct TermDefinition {
     pub sequences: Vec<i64>,
     pub is_primary: bool,
     pub tags: Vec<Tag>,
-    /// Structured content for the popup, passed through untouched.
-    pub entries: Vec<Value>,
+    /// The glossary, as unparsed structured content.
+    pub entries: Glossary,
 }
 
 /// A frequency value with its dictionary metadata.
